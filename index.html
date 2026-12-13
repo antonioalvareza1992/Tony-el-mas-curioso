@@ -1,0 +1,374 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101322">
+<title>Tony Video Factory</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:20px;
+ background:#101322;color:white;
+ font-family:Arial,sans-serif;
+}
+.container{max-width:600px;margin:auto}
+h1{text-align:center;color:#b69aff}
+.subtitle{text-align:center;color:#aaa}
+textarea,input,button{
+ width:100%;padding:15px;margin:8px 0;
+ border:0;border-radius:12px;font-size:16px;
+}
+textarea,input{background:#252b3d;color:white}
+textarea{height:100px;resize:vertical}
+button{background:#8055e8;color:white;font-weight:bold}
+button:disabled{opacity:.5}
+canvas{
+ width:100%;height:auto;
+ background:#111;border-radius:15px;
+ margin-top:15px;
+}
+#status{text-align:center;color:#c2a7ff;padding:12px}
+.small{text-align:center;color:#999;font-size:12px}
+</style>
+</head>
+
+<body>
+<div class="container">
+
+<h1>🎬 TONY VIDEO FACTORY</h1>
+<p class="subtitle">Tu fábrica automática de videos</p>
+
+<label>¿Qué video quieres crear?</label>
+<textarea id="topic" placeholder="Ejemplo: ¿Por qué los aviones no vuelan en línea recta?"></textarea>
+
+<label>Duración del video</label>
+<input id="duration" type="number" min="15" max="60" value="30">
+
+<button id="generate">🎬 GENERAR VIDEO</button>
+
+<canvas id="screen" width="720" height="1280"></canvas>
+
+<div id="status">Esperando tu tema...</div>
+
+<button id="download" disabled>⬇ DESCARGAR VIDEO</button>
+
+<p class="small">
+Primera versión experimental. Exporta WebM, sin narración todavía.
+</p>
+
+</div>
+
+<script>
+const canvas=document.getElementById("screen");
+const ctx=canvas.getContext("2d");
+
+const topicInput=document.getElementById("topic");
+const durationInput=document.getElementById("duration");
+const status=document.getElementById("status");
+const generate=document.getElementById("generate");
+const download=document.getElementById("download");
+
+let scenes=[];
+let duration=30;
+let startTime=0;
+let animationFrame=null;
+let recorder=null;
+let chunks=[];
+let stream=null;
+let running=false;
+let videoUrl=null;
+
+function createScenes(topic){
+ return [
+  {
+   title:"¿SABÍAS ESTO?",
+   subtitle:topic,
+   color:"#ffca67"
+  },
+  {
+   title:"HAY UNA EXPLICACIÓN",
+   subtitle:"La ciencia nos ayuda a entenderlo.",
+   color:"#8be0ff"
+  },
+  {
+   title:"OBSERVA LO QUE SUCEDE",
+   subtitle:"Cada detalle tiene una razón.",
+   color:"#ffd36b"
+  },
+  {
+   title:"AHORA YA LO SABES",
+   subtitle:"¿Qué opinas? Cuéntanos.",
+   color:"#b8a0ff"
+  }
+ ];
+}
+
+function drawBackground(time,index){
+ const gradient=ctx.createLinearGradient(0,0,720,1280);
+ gradient.addColorStop(0,index%2===0?"#101b3c":"#073b54");
+ gradient.addColorStop(1,index%2===0?"#592c69":"#087b80");
+
+ ctx.fillStyle=gradient;
+ ctx.fillRect(0,0,720,1280);
+
+ // Sol
+ ctx.fillStyle="#ffc66c";
+ ctx.beginPath();
+ ctx.arc(550,260,85+Math.sin(time*2)*7,0,Math.PI*2);
+ ctx.fill();
+
+ // Montañas
+ for(let i=0;i<5;i++){
+  ctx.fillStyle=["#173957","#205779","#337c8c"][i%3];
+  ctx.beginPath();
+  ctx.moveTo(i*180-100,850);
+  ctx.lineTo(i*180+70,480+Math.sin(time+i)*15);
+  ctx.lineTo(i*180+260,850);
+  ctx.closePath();
+  ctx.fill();
+ }
+
+ // Edificios
+ for(let i=0;i<7;i++){
+  const x=i*110-10;
+  const height=140+(i%3)*65;
+
+  ctx.fillStyle=["#e7a36b","#d5e3ed","#7195b0"][i%3];
+  ctx.fillRect(x,850-height,80,height);
+
+  ctx.fillStyle="#ffe5a9";
+  for(let j=0;j<3;j++){
+   ctx.fillRect(x+12+j*23,870-height,12,19);
+  }
+ }
+
+ // Suelo
+ ctx.fillStyle="#102d42";
+ ctx.fillRect(0,850,720,430);
+
+ // Figura geométrica animada
+ ctx.save();
+ ctx.translate(360,1040+Math.sin(time*2)*20);
+ ctx.rotate(Math.sin(time)*.08);
+ ctx.fillStyle="#ffb94f";
+ ctx.beginPath();
+ ctx.moveTo(-110,65);
+ ctx.lineTo(0,-100);
+ ctx.lineTo(110,65);
+ ctx.closePath();
+ ctx.fill();
+ ctx.restore();
+
+ // Partículas
+ for(let i=0;i<35;i++){
+  const x=(i*97+time*35)%720;
+  const y=(i*139+time*45)%1280;
+
+  ctx.fillStyle="rgba(255,255,255,.5)";
+  ctx.fillRect(x,y,4,4);
+ }
+}
+
+function drawWrapped(text,x,y,maxWidth,lineHeight){
+ const words=String(text).split(" ");
+ let line="";
+ const lines=[];
+
+ for(const word of words){
+  const test=line+word+" ";
+
+  if(ctx.measureText(test).width>maxWidth && line){
+   lines.push(line.trim());
+   line=word+" ";
+  }else{
+   line=test;
+  }
+ }
+
+ if(line)lines.push(line.trim());
+
+ lines.forEach((item,index)=>{
+  ctx.fillText(item,x,y+index*lineHeight);
+ });
+}
+
+function draw(time){
+ const index=Math.min(
+  scenes.length-1,
+  Math.floor(time/(duration/scenes.length))
+ );
+
+ const scene=scenes[index];
+
+ if(!scene)return;
+
+ drawBackground(time,index);
+
+ ctx.textAlign="center";
+
+ // Marca
+ ctx.fillStyle="#ffffff";
+ ctx.font="bold 26px Arial";
+ ctx.fillText("TONY EL MÁS CURIOSO",360,90);
+
+ // Título
+ ctx.fillStyle=scene.color;
+ ctx.font="bold 48px Arial";
+ drawWrapped(scene.title,360,190,620,60);
+
+ // Tema
+ ctx.fillStyle="#ffffff";
+ ctx.font="bold 38px Arial";
+ drawWrapped(scene.subtitle,360,350,600,52);
+
+ // Escena
+ ctx.font="bold 30px Arial";
+ ctx.fillStyle="#ffffff";
+ ctx.fillText("DESCUBRE ALGO NUEVO",360,1120);
+
+ // Barra de progreso
+ ctx.fillStyle="rgba(255,255,255,.3)";
+ ctx.fillRect(50,1190,620,9);
+
+ ctx.fillStyle="#ffc65e";
+ ctx.fillRect(50,1190,620*Math.min(1,time/duration),9);
+
+ ctx.font="22px Arial";
+ ctx.fillStyle="white";
+ ctx.fillText("Tony Video Factory",360,1240);
+}
+
+function animate(){
+ if(!running)return;
+
+ const elapsed=(performance.now()-startTime)/1000;
+
+ if(elapsed>=duration){
+  draw(duration);
+  running=false;
+
+  if(recorder && recorder.state==="recording"){
+   recorder.stop();
+  }
+
+  return;
+ }
+
+ draw(elapsed);
+ animationFrame=requestAnimationFrame(animate);
+}
+
+function chooseMime(){
+ const types=[
+  "video/webm;codecs=vp9",
+  "video/webm;codecs=vp8",
+  "video/webm"
+ ];
+
+ return types.find(type=>
+  MediaRecorder.isTypeSupported(type)
+ );
+}
+
+generate.addEventListener("click",()=>{
+ const topic=topicInput.value.trim();
+
+ if(!topic){
+  alert("Primero escribe el tema del video.");
+  return;
+ }
+
+ if(!canvas.captureStream || !window.MediaRecorder){
+  alert("Tu navegador no permite grabar este video.");
+  return;
+ }
+
+ if(running)return;
+
+ duration=Math.max(15,Math.min(60,Number(durationInput.value)||30));
+
+ scenes=createScenes(topic);
+ chunks=[];
+
+ if(videoUrl){
+  URL.revokeObjectURL(videoUrl);
+  videoUrl=null;
+ }
+
+ download.disabled=true;
+ generate.disabled=true;
+
+ const mime=chooseMime();
+
+ if(!mime){
+  generate.disabled=false;
+  alert("No encontramos un formato de grabación compatible.");
+  return;
+ }
+
+ stream=canvas.captureStream(30);
+
+ try{
+  recorder=new MediaRecorder(stream,{mimeType:mime});
+ }catch(error){
+  stream.getTracks().forEach(track=>track.stop());
+  generate.disabled=false;
+  alert("No se pudo iniciar la grabación.");
+  return;
+ }
+
+ recorder.ondataavailable=(event)=>{
+  if(event.data && event.data.size>0){
+   chunks.push(event.data);
+  }
+ };
+
+ recorder.onerror=()=>{
+  running=false;
+  generate.disabled=false;
+  status.textContent="Ocurrió un error durante la grabación.";
+ };
+
+ recorder.onstop=()=>{
+  stream.getTracks().forEach(track=>track.stop());
+
+  const blob=new Blob(chunks,{type:mime});
+  videoUrl=URL.createObjectURL(blob);
+
+  download.disabled=false;
+  generate.disabled=false;
+
+  status.textContent="¡Video terminado! Ya puedes descargarlo.";
+ };
+
+ recorder.start(1000);
+
+ startTime=performance.now();
+ running=true;
+
+ status.textContent="Generando y grabando tu video...";
+ animate();
+});
+
+download.addEventListener("click",()=>{
+ if(!videoUrl)return;
+
+ const link=document.createElement("a");
+ link.href=videoUrl;
+ link.download="tony-video.webm";
+ document.body.appendChild(link);
+ link.click();
+ link.remove();
+});
+
+drawBackground(0,0);
+ctx.textAlign="center";
+ctx.fillStyle="white";
+ctx.font="bold 42px Arial";
+ctx.fillText("TU PRÓXIMO VIDEO",360,200);
+</script>
+</body>
+</html>
