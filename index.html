@@ -1,117 +1,147 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tony Video Factory 3.0</title>
+<meta name="theme-color" content="#101322">
+<title>Tony Video Factory 4.0</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101322;color:white;font-family:Arial,sans-serif;padding:22px}
+body{margin:0;background:#101322;color:white;font-family:Arial,sans-serif;padding:18px}
 main{max-width:750px;margin:auto}
 h1{text-align:center;color:#65a0ff}
 .sub{text-align:center;color:#aaa}
-textarea{width:100%;height:110px;padding:15px;border-radius:12px;background:#202b49;color:white;font-size:16px}
-button{width:100%;padding:16px;margin:12px 0;background:#397cf5;color:white;border:0;border-radius:12px;font-weight:bold;font-size:16px}
-button:disabled{opacity:.5}
-input{width:100%;padding:12px;border-radius:10px}
-.panel{background:#1b2340;padding:17px;border-radius:14px;margin:15px 0}
-.scene{background:#26365c;padding:14px;border-radius:12px;margin:12px 0}
+.panel{background:#1b2340;padding:18px;border-radius:14px;margin:15px 0}
+textarea,button{width:100%;padding:16px;margin:10px 0;border:0;border-radius:12px;font-size:16px}
+textarea{height:120px;background:#202b49;color:white}
+button{background:#397cf5;color:white;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5;cursor:wait}
 .small{color:#aab8d8;font-size:13px}
+.scene{background:#263650;padding:14px;border-radius:12px;margin:12px 0}
+h3{margin-bottom:8px}
+.copy{background:#16a6c5}
 </style>
 </head>
 <body>
 <main>
-<h1>🎬 TONY VIDEO FACTORY 3.0</h1>
+<h1>🎬 TONY VIDEO FACTORY 4.0</h1>
 <p class="sub">Tu estudio inteligente para Tony el más curioso</p>
 
 <div class="panel">
-<label>¿Qué video quieres crear?</label>
-<textarea id="topic" placeholder="Ejemplo: El misterioso lago Natron que parece convertir animales en piedra"></textarea>
-<button id="generate" onclick="generateVideo()">✨ CREAR CONTENIDO CON IA</button>
+<label for="topic"><b>¿Qué video quieres crear?</b></label>
+<textarea id="topic" placeholder="Ejemplo: El pulpo tiene tres corazones y sangre azul"></textarea>
+<button id="generate">✨ CREAR CONTENIDO CON IA</button>
 <p id="status" class="small">Conectado al servicio de inteligencia artificial.</p>
 </div>
 
-<div id="result"></div>
+<div id="result" class="panel" hidden>
+<h2 id="title"></h2>
+<h3>🎯 Gancho inicial</h3>
+<p id="hook"></p>
+<h3>🎙️ Narración</h3>
+<p id="narration"></p>
+<h3>🎬 Escenas del video</h3>
+<div id="scenes"></div>
+<h3>📝 Descripción para publicar</h3>
+<p id="description"></p>
+<h3>Hashtags</h3>
+<p id="hashtags"></p>
+<button class="copy" id="copy">📋 COPIAR NARRACIÓN</button>
+</div>
 </main>
 
 <script>
-const API = "https://tony-video-api.antonio-alvareza1992.workers.dev/";
+const API = "https://tony-video-api.antonio-alvarez1992.workers.dev";
 
-async function generateVideo(){
- const topic=document.getElementById("topic").value.trim();
- const button=document.getElementById("generate");
- const status=document.getElementById("status");
- const result=document.getElementById("result");
+const $ = id => document.getElementById(id);
 
- if(!topic){alert("Escribe el tema del video.");return;}
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  }[char]));
+}
 
- button.disabled=true;
- status.textContent="Gemini está preparando tu contenido...";
- result.innerHTML="";
+function showScenes(scenes) {
+  $("scenes").innerHTML = "";
+  if (!Array.isArray(scenes)) return;
 
- try{
-  const response=await fetch(API,{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({topic:topic})
+  scenes.forEach((scene, index) => {
+    const card = document.createElement("div");
+    card.className = "scene";
+    card.innerHTML = `
+      <b>ESCENA ${index + 1}</b>
+      <p>${escapeHTML(scene.visual)}</p>
+      <p class="small">TEXTO EN PANTALLA</p>
+      <strong>${escapeHTML(scene.subtitle)}</strong>
+    `;
+    $("scenes").appendChild(card);
   });
+}
 
-  const data=await response.json();
+$("generate").addEventListener("click", async () => {
+  const topic = $("topic").value.trim();
+  const button = $("generate");
 
-  if(!response.ok || data.error){
-   throw new Error(data.details || data.error || "No se pudo generar el contenido.");
+  if (!topic) {
+    alert("Escribe el tema del video.");
+    return;
   }
 
-  result.innerHTML=`
-   <div class="panel">
-    <h2>${escapeHTML(data.title || "Tu video")}</h2>
-    <h3>🎯 Gancho inicial</h3>
-    <p>${escapeHTML(data.hook || "")}</p>
-    <h3>🎙️ Narración</h3>
-    <p>${escapeHTML(data.narration || "")}</p>
-    <h3>🎬 Escenas del video</h3>
-    <div id="scenes"></div>
-    <h3>📝 Descripción para publicar</h3>
-    <p>${escapeHTML(data.description || "")}</p>
-    <h3>Hashtags</h3>
-    <p>${(data.hashtags || []).map(escapeHTML).join(" ")}</p>
-    <button onclick="copyNarration()">📋 COPIAR NARRACIÓN</button>
-   </div>`;
+  button.disabled = true;
+  $("result").hidden = true;
+  $("status").textContent = "Gemini está preparando tu contenido...";
 
-  const scenes=document.getElementById("scenes");
-  (data.scenes || []).forEach((scene,i)=>{
-   const card=document.createElement("div");
-   card.className="scene";
-   card.innerHTML=`<b>ESCENA ${i+1}</b>
-    <p>${escapeHTML(scene.visual || "")}</p>
-    <p class="small">TEXTO EN PANTALLA</p>
-    <strong>${escapeHTML(scene.subtitle || "")}</strong>`;
-   scenes.appendChild(card);
-  });
+  try {
+    const response = await fetch(API, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({topic})
+    });
 
-  window.lastNarration=data.narration || "";
-  status.textContent="¡Contenido generado correctamente!";
- }catch(error){
-  status.textContent="Error: "+error.message;
- }finally{
-  button.disabled=false;
- }
-}
+    const responseData = await response.json();
+    const data = responseData.video || responseData;
 
-function escapeHTML(value){
- return String(value).replace(/[&<>"']/g,c=>({
-  "&":"&amp;","<":"&lt;",">":"&gt;",
-  '"':"&quot;","'":"&#39;"
- }[c]));
-}
+    if (!response.ok || data.error) {
+      throw new Error(data.details || data.error || "No se pudo generar el contenido.");
+    }
 
-function copyNarration(){
- if(window.lastNarration){
-  navigator.clipboard.writeText(window.lastNarration)
-   .then(()=>alert("Narración copiada."));
- }
-}
+    $("title").textContent = data.title || "Tu video";
+    $("hook").textContent = data.hook || "";
+    $("narration").textContent = data.narration || "";
+    $("description").textContent = data.description || "";
+
+    const hashtags = Array.isArray(data.hashtags)
+      ? data.hashtags.join(" ")
+      : String(data.hashtags || "");
+
+    $("hashtags").textContent = hashtags;
+
+    showScenes(data.scenes);
+
+    $("result").hidden = false;
+    $("status").textContent = "¡Contenido generado correctamente!";
+
+  } catch (error) {
+    $("status").textContent = "Error: " + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$("copy").addEventListener("click", async () => {
+  const narration = $("narration").textContent;
+
+  try {
+    await navigator.clipboard.writeText(narration);
+    $("status").textContent = "¡Narración copiada!";
+  } catch {
+    $("status").textContent = "No se pudo copiar automáticamente. Selecciona la narración y cópiala.";
+  }
+});
 </script>
 </body>
 </html>
