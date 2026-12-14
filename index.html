@@ -3,481 +3,115 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101322">
-<title>Tony Video Factory 2.0</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tony Video Factory 3.0</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101322;color:white;font-family:Arial;padding:18px}
-main{max-width:600px;margin:auto}
-h1{text-align:center;color:#b69aff}
-p{text-align:center;color:#b8bed0}
-textarea,input,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:12px;font-size:16px}
-textarea,input{background:#252b3d;color:white}
-textarea{height:110px}
-button{background:#8055e8;color:white;font-weight:bold}
+body{margin:0;background:#101322;color:white;font-family:Arial,sans-serif;padding:22px}
+main{max-width:750px;margin:auto}
+h1{text-align:center;color:#65a0ff}
+.sub{text-align:center;color:#aaa}
+textarea{width:100%;height:110px;padding:15px;border-radius:12px;background:#202b49;color:white;font-size:16px}
+button{width:100%;padding:16px;margin:12px 0;background:#397cf5;color:white;border:0;border-radius:12px;font-weight:bold;font-size:16px}
 button:disabled{opacity:.5}
-canvas{width:100%;height:auto;border-radius:15px;margin-top:12px;background:#14213b}
-#status{text-align:center;color:#c2a7ff;padding:12px}
+input{width:100%;padding:12px;border-radius:10px}
+.panel{background:#1b2340;padding:17px;border-radius:14px;margin:15px 0}
+.scene{background:#26365c;padding:14px;border-radius:12px;margin:12px 0}
+.small{color:#aab8d8;font-size:13px}
 </style>
 </head>
 <body>
 <main>
-<h1>🎬 TONY VIDEO FACTORY 2.0</h1>
-<p>Tu estudio automático de videos</p>
+<h1>🎬 TONY VIDEO FACTORY 3.0</h1>
+<p class="sub">Tu estudio inteligente para Tony el más curioso</p>
 
-<textarea id="topic" placeholder="Escribe el tema de tu video..."></textarea>
+<div class="panel">
+<label>¿Qué video quieres crear?</label>
+<textarea id="topic" placeholder="Ejemplo: El misterioso lago Natron que parece convertir animales en piedra"></textarea>
+<button id="generate" onclick="generateVideo()">✨ CREAR CONTENIDO CON IA</button>
+<p id="status" class="small">Conectado al servicio de inteligencia artificial.</p>
+</div>
 
-<label>Duración en segundos</label>
-<input id="duration" type="number" min="15" max="60" value="30">
-
-<button id="generate">🎬 GENERAR VIDEO</button>
-
-<canvas id="screen" width="720" height="1280"></canvas>
-
-<div id="status">Escribe un tema para comenzar.</div>
-
-<button id="download" disabled>⬇ DESCARGAR VIDEO</button>
-
-<p>Formato vertical · Animación temática · WebM</p>
+<div id="result"></div>
 </main>
 
 <script>
-const canvas=document.getElementById("screen");
-const ctx=canvas.getContext("2d");
-const topicInput=document.getElementById("topic");
-const durationInput=document.getElementById("duration");
-const status=document.getElementById("status");
-const generate=document.getElementById("generate");
-const download=document.getElementById("download");
+const API = "https://tony-video-api.antonio-alvareza1992.workers.dev/";
 
-let theme="general";
-let topic="";
-let duration=30;
-let scenes=[];
-let start=0;
-let running=false;
-let recorder=null;
-let chunks=[];
-let videoURL=null;
-let stream=null;
-let frameID=null;
+async function generateVideo(){
+ const topic=document.getElementById("topic").value.trim();
+ const button=document.getElementById("generate");
+ const status=document.getElementById("status");
+ const result=document.getElementById("result");
 
-function detectTheme(text){
- const t=text.toLowerCase();
+ if(!topic){alert("Escribe el tema del video.");return;}
 
- if(/avion|avión|aeroplano|vuelo|piloto|aeropuerto/.test(t))return "airplane";
- if(/casa|vivienda|construccion|construcción|edificio|arquitectura/.test(t))return "house";
- if(/animal|tigre|leon|león|elefante|pez|ballena|perro|gato/.test(t))return "animal";
- if(/volcan|volcán|lava|terremoto|glaciar|naturaleza/.test(t))return "volcano";
- if(/mar|oceano|océano|agua|playa|isla|barco/.test(t))return "ocean";
-
- return "general";
-}
-
-function createScenes(){
- const data={
- airplane:[
-  ["¿POR QUÉ VUELAN?","Los aviones aprovechan la aerodinámica."],
-  ["EL AIRE IMPORTA","Las alas interactúan con el flujo de aire."],
-  ["UNA RUTA CURVA","La navegación también depende de la ruta."],
-  ["¡AHORA LO SABES!","El vuelo es una combinación de ciencia y navegación."]
- ],
- house:[
-  ["¿CÓMO SE CONSTRUYEN?","Cada terreno necesita una solución."],
-  ["LOS CIMIENTOS","La estructura debe soportar el peso."],
-  ["LA CONSTRUCCIÓN","Las piezas forman un sistema resistente."],
-  ["¡AHORA LO SABES!","La arquitectura combina diseño y técnica."]
- ],
- animal:[
-  ["UN ANIMAL INCREÍBLE","La naturaleza está llena de sorpresas."],
-  ["SU ENTORNO","El hábitat influye en su comportamiento."],
-  ["SU ADAPTACIÓN","Cada especie desarrolla características propias."],
-  ["¡AHORA LO SABES!","La vida tiene muchas formas sorprendentes."]
- ],
- volcano:[
-  ["EL PODER DEL VOLCÁN","La Tierra está en constante transformación."],
-  ["EL INTERIOR","Bajo la superficie existe roca fundida."],
-  ["LA ERUPCIÓN","Los materiales pueden salir al exterior."],
-  ["¡AHORA LO SABES!","Nuestro planeta sigue cambiando."]
- ],
- ocean:[
-  ["EL MUNDO MARINO","Los océanos esconden muchos misterios."],
-  ["BAJO EL AGUA","La luz cambia con la profundidad."],
-  ["VIDA MARINA","Existen ecosistemas sorprendentes."],
-  ["¡AHORA LO SABES!","El océano es un mundo fascinante."]
- ],
- general:[
-  ["¿SABÍAS ESTO?","El mundo está lleno de curiosidades."],
-  ["OBSERVA LOS DETALLES","Cada descubrimiento tiene una explicación."],
-  ["ASÍ FUNCIONA","La ciencia nos ayuda a comprenderlo."],
-  ["¡AHORA YA LO SABES!","¿Qué otro tema quieres descubrir?"]
- ]
- };
- scenes=data[theme];
-}
-
-function polygon(points,color){
- ctx.fillStyle=color;
- ctx.beginPath();
- ctx.moveTo(points[0][0],points[0][1]);
- for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
- ctx.closePath();
- ctx.fill();
-}
-
-function cloud(x,y,s=1){
- ctx.fillStyle="rgba(255,255,255,.9)";
- ctx.beginPath();
- ctx.arc(x,y,28*s,0,Math.PI*2);
- ctx.arc(x+32*s,y-13*s,38*s,0,Math.PI*2);
- ctx.arc(x+68*s,y,28*s,0,Math.PI*2);
- ctx.fill();
-}
-
-function drawAirplane(time){
- // Cielo y nubes
- for(let i=0;i<4;i++){
-  cloud((i*230+time*20)%900-100,250+i*120,.8);
- }
-
- // Montañas
- polygon([[0,850],[180,610],[360,850]],"#456c86");
- polygon([[270,850],[500,590],[720,850]],"#345a77");
-
- // Trayectoria curva
- ctx.strokeStyle="rgba(255,255,255,.8)";
- ctx.lineWidth=5;
- ctx.setLineDash([12,14]);
- ctx.beginPath();
- ctx.moveTo(50,530);
- ctx.quadraticCurveTo(350,330,670,500);
- ctx.stroke();
- ctx.setLineDash([]);
-
- // Avión
- ctx.save();
- ctx.translate(360+Math.sin(time*.8)*75,570+Math.cos(time)*35);
- ctx.rotate(Math.sin(time*.7)*.08);
- polygon([[-130,0],[-25,-13],[110,-7],[130,0],[110,7],[-25,13]],"#f5f7fc");
- polygon([[-20,-8],[25,-85],[48,-85],[30,-5]],"#d7e4f1");
- polygon([[-20,8],[25,85],[48,85],[30,5]],"#d7e4f1");
- polygon([[70,-5],[95,-35],[110,-35],[95,-3]],"#ffc45d");
- ctx.restore();
-}
-
-function drawHouse(time){
- ctx.fillStyle="#087caa";
- ctx.fillRect(0,730,720,550);
-
- // Olas
- for(let i=0;i<7;i++){
-  ctx.strokeStyle="rgba(255,255,255,.35)";
-  ctx.lineWidth=4;
-  ctx.beginPath();
-  ctx.moveTo(0,790+i*65);
-  ctx.quadraticCurveTo(180,760+i*65+Math.sin(time+i)*12,360,790+i*65);
-  ctx.quadraticCurveTo(540,820+i*65,720,790+i*65);
-  ctx.stroke();
- }
-
- // Soportes
- for(let x=275;x<=455;x+=65){
-  ctx.fillStyle="#d5c7a3";
-  ctx.fillRect(x,650,13,270);
- }
-
- // Casa
- ctx.fillStyle="#edbd7a";
- ctx.fillRect(225,490,270,165);
- polygon([[200,495],[360,355],[520,495]],"#a95442");
-
- ctx.fillStyle="#345a82";
- ctx.fillRect(255,530,55,70);
- ctx.fillRect(410,530,55,70);
- ctx.fillStyle="#65432c";
- ctx.fillRect(340,550,45,105);
-}
-
-function drawAnimal(time){
- // Paisaje
- polygon([[0,850],[150,610],[310,850]],"#527b58");
- polygon([[240,850],[480,590],[720,850]],"#315c48");
-
- // Árbol
- for(let x of [80,630]){
-  ctx.fillStyle="#64472f";
-  ctx.fillRect(x,590,30,200);
-  ctx.fillStyle="#347b4a";
-  ctx.beginPath();
-  ctx.arc(x+15,560,75,0,Math.PI*2);
-  ctx.fill();
- }
-
- // Animal ilustrado
- ctx.save();
- ctx.translate(360,720+Math.sin(time*2)*8);
-
- // Cuerpo
- ctx.fillStyle="#d9a66c";
- ctx.beginPath();
- ctx.ellipse(0,0,115,65,0,0,Math.PI*2);
- ctx.fill();
-
- // Cabeza
- ctx.beginPath();
- ctx.arc(90,-55,42,0,Math.PI*2);
- ctx.fill();
-
- // Orejas
- polygon([[65,-88],[50,-145],[90,-110]],"#d9a66c");
- polygon([[105,-85],[135,-140],[132,-85]],"#d9a66c");
-
- // Patas
- ctx.fillStyle="#a8794e";
- for(let x of [-75,-25,45,85]){
-  ctx.fillRect(x,35,17,75);
- }
-
- // Ojos
- ctx.fillStyle="#171717";
- ctx.beginPath();
- ctx.arc(105,-60,6,0,Math.PI*2);
- ctx.fill();
- ctx.restore();
-}
-
-function drawVolcano(time){
- polygon([[0,850],[120,680],[250,850]],"#536b68");
- polygon([[180,850],[360,370],[540,850]],"#35465a");
- polygon([[410,850],[580,650],[720,850]],"#526b62");
-
- polygon([[320,470],[360,370],[400,470],[375,490],[345,490]],"#e8e5db");
-
- ctx.strokeStyle="#b9b9b9";
- ctx.lineWidth=18;
- ctx.beginPath();
- ctx.moveTo(360,400);
- ctx.bezierCurveTo(280,260,430,270,350,170+Math.sin(time)*10);
- ctx.stroke();
-
- for(let i=0;i<18;i++){
-  ctx.fillStyle=i%2?"#ffad3c":"#f45c26";
-  ctx.beginPath();
-  ctx.arc((i*83+time*25)%720,480+(i%5)*40,5+i%6,0,Math.PI*2);
-  ctx.fill();
- }
-}
-
-function drawOcean(time){
- const g=ctx.createLinearGradient(0,450,0,1280);
- g.addColorStop(0,"#15a9cb");
- g.addColorStop(1,"#00345d");
- ctx.fillStyle=g;
- ctx.fillRect(0,450,720,830);
-
- // Rayos de luz
- for(let i=0;i<5;i++){
-  polygon([[280+i*30,450],[300+i*60,450],[450+i*45,1050],[380+i*25,1050]],"rgba(255,255,255,.08)");
- }
-
- // Peces
- for(let i=0;i<5;i++){
-  let x=(i*170+time*35)%850-60;
-  let y=680+i*95;
-  ctx.fillStyle=i%2?"#ffca69":"#e4f2f5";
-  ctx.beginPath();
-  ctx.ellipse(x,y,38,19,0,0,Math.PI*2);
-  ctx.fill();
-  polygon([[x-30,y],[x-55,y-18],[x-55,y+18]],"#f5bd65");
- }
-}
-
-function drawGeneral(time){
- polygon([[0,850],[170,560],[340,850]],"#315a7c");
- polygon([[270,850],[510,510],[720,850]],"#467b88");
-
- for(let i=0;i<7;i++){
-  ctx.fillStyle=["#e6a36a","#b9d5e6","#9bc99d"][i%3];
-  ctx.fillRect(i*110+20,690,70,160);
-  ctx.fillStyle="#fff1b8";
-  ctx.fillRect(i*110+35,710,16,20);
-  ctx.fillRect(i*110+55,710,16,20);
- }
-}
-
-function drawBackground(time){
- const g=ctx.createLinearGradient(0,0,0,1280);
- g.addColorStop(0,theme==="volcano"?"#354258":"#1d3e70");
- g.addColorStop(1,theme==="volcano"?"#d77944":"#7bc5d8");
- ctx.fillStyle=g;
- ctx.fillRect(0,0,720,1280);
-
- if(theme==="airplane")drawAirplane(time);
- else if(theme==="house")drawHouse(time);
- else if(theme==="animal")drawAnimal(time);
- else if(theme==="volcano")drawVolcano(time);
- else if(theme==="ocean")drawOcean(time);
- else drawGeneral(time);
-}
-
-function wrap(text,x,y,maxWidth,lineHeight){
- const words=String(text).split(" ");
- let line="";
- const lines=[];
-
- for(const word of words){
-  const test=line+word+" ";
-  if(ctx.measureText(test).width>maxWidth&&line){
-   lines.push(line.trim());
-   line=word+" ";
-  }else line=test;
- }
- if(line)lines.push(line.trim());
-
- lines.forEach((v,i)=>ctx.fillText(v,x,y+i*lineHeight));
-}
-
-function draw(time){
- const index=Math.min(3,Math.floor(time/(duration/4)));
- const scene=scenes[index];
- if(!scene)return;
-
- drawBackground(time);
-
- ctx.textAlign="center";
- ctx.fillStyle="#ffc96a";
- ctx.font="bold 27px Arial";
- ctx.fillText("TONY EL MÁS CURIOSO",360,90);
-
- // Título
- ctx.fillStyle="#fff";
- ctx.font="bold 50px Arial";
- wrap(scene[0],360,190,630,60);
-
- // Explicación
- ctx.fillStyle="#ffe39b";
- ctx.font="bold 34px Arial";
- wrap(scene[1],360,340,600,48);
-
- // Progreso
- ctx.fillStyle="rgba(255,255,255,.35)";
- ctx.fillRect(45,1190,630,10);
- ctx.fillStyle="#ffc65e";
- ctx.fillRect(45,1190,630*Math.min(1,time/duration),10);
-
- ctx.fillStyle="#fff";
- ctx.font="22px Arial";
- ctx.fillText("DESCUBRE ALGO NUEVO",360,1240);
-}
-
-function loop(){
- if(!running)return;
-
- const elapsed=(performance.now()-start)/1000;
-
- if(elapsed>=duration){
-  draw(duration);
-  running=false;
-  if(recorder&&recorder.state==="recording")recorder.stop();
-  return;
- }
-
- draw(elapsed);
- frameID=requestAnimationFrame(loop);
-}
-
-generate.onclick=()=>{
- topic=topicInput.value.trim();
-
- if(!topic){
-  alert("Escribe un tema para crear el video.");
-  return;
- }
-
- if(!canvas.captureStream||!window.MediaRecorder){
-  alert("Tu navegador no permite grabar el video.");
-  return;
- }
-
- if(running)return;
-
- theme=detectTheme(topic);
- createScenes();
- duration=Math.max(15,Math.min(60,Number(durationInput.value)||30));
- chunks=[];
-
- if(videoURL){
-  URL.revokeObjectURL(videoURL);
-  videoURL=null;
- }
-
- download.disabled=true;
- generate.disabled=true;
-
- stream=canvas.captureStream(30);
-
- const formats=[
-  "video/webm;codecs=vp9",
-  "video/webm;codecs=vp8",
-  "video/webm"
- ];
- const mime=formats.find(t=>MediaRecorder.isTypeSupported(t))||"video/webm";
+ button.disabled=true;
+ status.textContent="Gemini está preparando tu contenido...";
+ result.innerHTML="";
 
  try{
-  recorder=new MediaRecorder(stream,{mimeType:mime});
+  const response=await fetch(API,{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({topic:topic})
+  });
+
+  const data=await response.json();
+
+  if(!response.ok || data.error){
+   throw new Error(data.details || data.error || "No se pudo generar el contenido.");
+  }
+
+  result.innerHTML=`
+   <div class="panel">
+    <h2>${escapeHTML(data.title || "Tu video")}</h2>
+    <h3>🎯 Gancho inicial</h3>
+    <p>${escapeHTML(data.hook || "")}</p>
+    <h3>🎙️ Narración</h3>
+    <p>${escapeHTML(data.narration || "")}</p>
+    <h3>🎬 Escenas del video</h3>
+    <div id="scenes"></div>
+    <h3>📝 Descripción para publicar</h3>
+    <p>${escapeHTML(data.description || "")}</p>
+    <h3>Hashtags</h3>
+    <p>${(data.hashtags || []).map(escapeHTML).join(" ")}</p>
+    <button onclick="copyNarration()">📋 COPIAR NARRACIÓN</button>
+   </div>`;
+
+  const scenes=document.getElementById("scenes");
+  (data.scenes || []).forEach((scene,i)=>{
+   const card=document.createElement("div");
+   card.className="scene";
+   card.innerHTML=`<b>ESCENA ${i+1}</b>
+    <p>${escapeHTML(scene.visual || "")}</p>
+    <p class="small">TEXTO EN PANTALLA</p>
+    <strong>${escapeHTML(scene.subtitle || "")}</strong>`;
+   scenes.appendChild(card);
+  });
+
+  window.lastNarration=data.narration || "";
+  status.textContent="¡Contenido generado correctamente!";
  }catch(error){
-  stream.getTracks().forEach(t=>t.stop());
-  generate.disabled=false;
-  alert("No se pudo iniciar la grabación.");
-  return;
+  status.textContent="Error: "+error.message;
+ }finally{
+  button.disabled=false;
  }
+}
 
- recorder.ondataavailable=e=>{
-  if(e.data&&e.data.size)chunks.push(e.data);
- };
+function escapeHTML(value){
+ return String(value).replace(/[&<>"']/g,c=>({
+  "&":"&amp;","<":"&lt;",">":"&gt;",
+  '"':"&quot;","'":"&#39;"
+ }[c]));
+}
 
- recorder.onerror=()=>{
-  running=false;
-  generate.disabled=false;
-  status.textContent="Error al grabar el video.";
- };
-
- recorder.onstop=()=>{
-  stream.getTracks().forEach(t=>t.stop());
-
-  const blob=new Blob(chunks,{type:mime});
-  videoURL=URL.createObjectURL(blob);
-
-  download.disabled=false;
-  generate.disabled=false;
-  status.textContent="¡Video terminado! Ya puedes descargarlo.";
- };
-
- recorder.start(1000);
- start=performance.now();
- running=true;
- status.textContent="Creando escenas temáticas...";
- loop();
-};
-
-download.onclick=()=>{
- if(!videoURL)return;
-
- const a=document.createElement("a");
- a.href=videoURL;
- a.download="tony-video.webm";
- document.body.appendChild(a);
- a.click();
- a.remove();
-};
-
-// Pantalla inicial
-drawBackground(0);
-ctx.textAlign="center";
-ctx.fillStyle="white";
-ctx.font="bold 43px Arial";
-ctx.fillText("TONY VIDEO FACTORY",360,600);
+function copyNarration(){
+ if(window.lastNarration){
+  navigator.clipboard.writeText(window.lastNarration)
+   .then(()=>alert("Narración copiada."));
+ }
+}
 </script>
 </body>
 </html>
